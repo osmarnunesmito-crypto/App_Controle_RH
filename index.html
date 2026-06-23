@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistema Integrado de Gestão de Férias e Folgas - CGPES</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --vinho: #4A0E17; --vinho-claro: #581c24; --dourado: #D4AF37; --dourado-fosco: #C5A059; --bg-claro: #f8f6f0; }
+        body { background-color: var(--bg-claro); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .bg-vinho { background-color: var(--vinho); }
+        .bg-vinho-claro { background-color: var(--vinho-claro); }
+        .text-vinho { color: var(--vinho); }
+        .text-dourado { color: var(--dourado); }
+        .border-dourado { border-color: var(--dourado); }
+        .btn-vinho { background-color: var(--vinho); color: white; }
+        .btn-vinho:hover { background-color: var(--vinho-claro); }
+        .btn-dourado { background-color: var(--dourado); color: #1a1a1a; }
+        .btn-dourado:hover { background-color: var(--dourado-fosco); }
+        .card-shadow { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        .sidebar { background-color: white; border-right: 1px solid #e5e7eb; }
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+        .toast { padding: 14px 24px; border-radius: 8px; color: white; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.2); animation: slideIn 0.3s ease-out; min-width: 280px; }
+        .toast-success { background-color: #0e7c3e; }
+        .toast-error { background-color: #b91c1c; }
+        .toast-warning { background-color: #b45309; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+        .fade-out { opacity: 0; transition: opacity 0.5s; }
+        .modal-backdrop { background-color: rgba(0,0,0,0.5); backdrop-filter: blur(2px); }
+        .status-badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
+        .status-ausente { background: #fee2e2; color: #991b1b; }
+        .status-ferias { background: #dbeafe; color: #1e40af; }
+        .status-disponivel { background: #d1fae5; color: #065f46; }
+        .dias-destaque { font-weight: 700; color: var(--vinho); }
+        .campo-data { background: white; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.4rem 0.6rem; width: 100%; }
+        .campo-data:focus { outline: none; border-color: var(--dourado); box-shadow: 0 0 0 2px rgba(212,175,55,0.3); }
+        .campo-data:disabled { background: #f3f4f6; }
+        .modal { display: none; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; padding: 1rem; }
+        .modal.modal-aberto { display: flex; }
+        .modal-detalhe { z-index: 60; }
+        .modal-detalhe.modal-aberto { display: flex; }
+        .nome-clicavel { cursor: pointer; color: var(--vinho); font-weight: 600; }
+        .nome-clicavel:hover { text-decoration: underline; }
+        .alerta-saldo { background: #fff7ed; border: 1px solid #fb923c; border-radius: 8px; padding: 8px 14px; font-size: 12px; color: #9a3412; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+        .alerta-saldo-ferias { background: #fef2f2; border: 1px solid #f87171; border-radius: 8px; padding: 8px 14px; font-size: 12px; color: #991b1b; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+        .tag-pendente { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 4px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+        .tag-agendado { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; border-radius: 4px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+        .btn-solicitar { background: #059669; color: white; border: none; border-radius: 5px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+        .btn-solicitar:hover { background: #047857; }
+        .btn-solicitar-ferias { background: #2563eb; color: white; border: none; border-radius: 5px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+        .btn-solicitar-ferias:hover { background: #1d4ed8; }
+        @media (max-width: 768px) {
+            .sidebar { width: 100% !important; border-right: none; border-bottom: 1px solid #e5e7eb; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="bg-vinho text-white p-4 shadow-md flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-calendar-alt text-dourado text-2xl"></i>
+            <h1 class="text-xl font-bold tracking-wide">CGPES - Gestão de Afastamentos</h1>
+        </div>
+        <div class="text-sm text-gray-300 hidden sm:block"><i class="fas fa-server mr-1"></i> Versão 3.0 · Offline</div>
+    </header>
+
+    <div id="alertaStorage" class="hidden bg-red-100 border border-red-400 text-red-800 px-4 py-3 text-sm flex items-center gap-2">
+        <i class="fas fa-exclamation-triangle"></i>
+        <span>⚠️ Atenção: o armazenamento local (<strong>localStorage</strong>) não está disponível. Os dados <strong>não serão salvos</strong>.</span>
+    </div>
+
+    <div class="flex flex-col md:flex-row min-h-[calc(100vh-72px)]">
+
+        <aside class="sidebar w-full md:w-80 p-5 flex-shrink-0">
+            <h2 class="text-vinho font-bold text-lg mb-4 flex items-center gap-2"><i class="fas fa-sliders-h text-dourado"></i> Filtros & Ações</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Busca</label>
+                <input type="text" id="inputBusca" placeholder="Nome, matrícula ou setor..." class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-yellow-400">
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Filtro rápido</label>
+                <select id="selectFiltro" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-yellow-400">
+                    <option value="todos">Todos</option>
+                    <option value="com_folgas">Com saldo de folgas</option>
+                    <option value="ferias_pendentes">Com férias pendentes (saldo > 0)</option>
+                    <option value="ferias_ano">Férias do ano atual</option>
+                    <option value="em_afastamento">Em afastamento</option>
+                    <option value="retorno_proximo">Retorno em até 7 dias</option>
+                </select>
+            </div>
+            <hr class="my-4 border-gray-200">
+            <button id="btnNovoServidor" class="w-full btn-vinho rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 mb-3 hover:shadow-lg transition"><i class="fas fa-user-plus"></i> Novo Servidor</button>
+            <button id="btnExportar" class="w-full border border-yellow-500 text-vinho rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 mb-3 hover:bg-yellow-400 hover:text-white transition"><i class="fas fa-file-excel"></i> Exportar para Excel</button>
+            <button id="btnExportarJSON" class="w-full border border-blue-400 text-blue-700 rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 mb-3 hover:bg-blue-100 transition"><i class="fas fa-download"></i> Exportar Backup (JSON)</button>
+            <button id="btnImportar" class="w-full border border-gray-400 text-gray-700 rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 mb-3 hover:bg-gray-200 transition"><i class="fas fa-file-import"></i> Importar Backup (JSON)</button>
+            <button id="btnRelatorio" class="w-full border border-purple-500 text-purple-700 rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 mb-3 hover:bg-purple-100 transition"><i class="fas fa-file-pdf"></i> Gerar Relatório PDF</button>
+            <button id="btnZerar" class="w-full bg-red-700 text-white rounded-lg py-2 px-4 font-semibold flex items-center justify-center gap-2 hover:bg-red-800 transition"><i class="fas fa-trash-alt"></i> Zerar Banco</button>
+            <input type="file" id="fileInputImport" accept=".json" class="hidden" />
+        </aside>
+
+        <main class="flex-1 p-5 overflow-x-auto">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white rounded-xl shadow p-4 flex items-center gap-4 card-shadow">
+                    <div class="bg-vinho text-white rounded-full w-12 h-12 flex items-center justify-center text-xl"><i class="fas fa-users"></i></div>
+                    <div><p class="text-sm text-gray-500">Total de Servidores</p><p id="totalServidores" class="text-2xl font-bold text-vinho">0</p></div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-4 flex items-center gap-4 card-shadow">
+                    <div class="bg-yellow-500 text-white rounded-full w-12 h-12 flex items-center justify-center text-xl"><i class="fas fa-user-clock"></i></div>
+                    <div><p class="text-sm text-gray-500">Ausentes hoje</p><p id="ausentesHoje" class="text-2xl font-bold text-vinho">0</p></div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-4 flex items-center gap-4 card-shadow">
+                    <div class="bg-vinho-claro text-white rounded-full w-12 h-12 flex items-center justify-center text-xl"><i class="fas fa-hourglass-half"></i></div>
+                    <div><p class="text-sm text-gray-500">Saldo folgas pendentes</p><p id="saldoFolgas" class="text-2xl font-bold text-vinho">0</p></div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-4 flex items-center gap-4 card-shadow">
+                    <div class="bg-blue-700 text-white rounded-full w-12 h-12 flex items-center justify-center text-xl"><i class="fas fa-calendar-check"></i></div>
+                    <div><p class="text-sm text-gray-500">Férias pendentes (dias)</p><p id="saldoFerias" class="text-2xl font-bold text-vinho">0</p></div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow card-shadow p-4 overflow-x-auto">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-vinho text-lg"><i class="fas fa-list-ul text-dourado mr-2"></i>Servidores</h3>
+                    <span id="contagemRegistros" class="text-sm text-gray-500">0 registros</span>
+                </div>
+                <table class="w-full text-sm text-left">
+                    <thead class="bg-gray-50 text-gray-700 border-b">
+                        <tr>
+                            <th class="py-2 px-3">Matrícula</th>
+                            <th class="py-2 px-3">Nome</th>
+                            <th class="py-2 px-3 hidden sm:table-cell">Cargo</th>
+                            <th class="py-2 px-3 hidden md:table-cell">Setor</th>
+                            <th class="py-2 px-3 text-center">Situação</th>
+                            <th class="py-2 px-3 text-center">Saldo Férias</th>
+                            <th class="py-2 px-3 text-center">Saldo Folgas</th>
+                            <th class="py-2 px-3 text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaServidores"></tbody>
+                </table>
+                <div id="mensagemVazio" class="text-center py-8 text-gray-400 hidden">
+                    <i class="fas fa-inbox text-4xl mb-2 block"></i>Nenhum servidor cadastrado.
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL DETALHES DO SERVIDOR -->
+    <div id="modalDetalhe" class="modal modal-detalhe modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+            <div class="bg-vinho text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h3 id="detalheNome" class="text-lg font-bold"><i class="fas fa-user text-dourado mr-2"></i>Detalhes</h3>
+                <button id="fecharModalDetalhe" class="text-white hover:text-dourado text-2xl">&times;</button>
+            </div>
+            <div class="p-6" id="detalheConteudo"></div>
+        </div>
+    </div>
+
+    <!-- MODAL SOLICITAÇÃO DE USUFRUTO DE FÉRIAS -->
+    <div id="modalSolicitarFerias" class="modal modal-backdrop" style="z-index:70;">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="bg-blue-700 text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h3 class="text-lg font-bold"><i class="fas fa-calendar-check mr-2"></i>Solicitar Usufruto de Férias</h3>
+                <button id="fecharModalSolicitarFerias" class="text-white hover:text-yellow-300 text-2xl">&times;</button>
+            </div>
+            <div class="p-6">
+                <input type="hidden" id="solicitarFeriasServidorId" />
+                <input type="hidden" id="solicitarFeriasRegistroId" />
+                <div id="solicitarFeriasInfo" class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-sm text-blue-800"></div>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Data de Saída *</label>
+                        <input type="date" id="inputSolicitarFeriasInicio" class="campo-data" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">
+                            Data de Retorno *
+                            <span class="text-xs text-gray-400 font-normal">(primeiro dia de volta)</span>
+                        </label>
+                        <input type="date" id="inputSolicitarFeriasFim" class="campo-data" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Dias solicitados (calculado)</label>
+                        <input type="number" id="inputSolicitarDias" class="campo-data bg-gray-100" readonly disabled />
+                    </div>
+                    <div id="alertaSolicitarFerias" class="hidden"></div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="btnCancelarSolicitarFerias" class="border border-gray-300 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button id="btnConfirmarSolicitarFerias" class="bg-blue-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-blue-800"><i class="fas fa-check mr-1"></i> Confirmar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SOLICITAÇÃO DE USUFRUTO DE FOLGA -->
+    <div id="modalSolicitarFolga" class="modal modal-backdrop" style="z-index:70;">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="bg-green-700 text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h3 class="text-lg font-bold"><i class="fas fa-calendar-plus mr-2"></i>Solicitar Usufruto de Folga</h3>
+                <button id="fecharModalSolicitarFolga" class="text-white hover:text-yellow-300 text-2xl">&times;</button>
+            </div>
+            <div class="p-6">
+                <input type="hidden" id="solicitarFolgaServidorId" />
+                <input type="hidden" id="solicitarFolgaRegistroId" />
+                <div id="solicitarFolgaInfo" class="bg-green-50 border border-green-200 rounded-lg p-3 mb-4 text-sm text-green-800"></div>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Data Pretendida para o Dia de Folga *</label>
+                        <input type="date" id="inputSolicitarFolgaData" class="campo-data" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Observações</label>
+                        <input type="text" id="inputSolicitarFolgaObs" class="campo-data" placeholder="Observações opcionais" />
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="btnCancelarSolicitarFolga" class="border border-gray-300 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button id="btnConfirmarSolicitarFolga" class="bg-green-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-green-800"><i class="fas fa-check mr-1"></i> Confirmar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FÉRIAS (Lançamento de Saldo) -->
+    <div id="modalFerias" class="modal modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="bg-vinho text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h3 class="text-lg font-bold"><i class="fas fa-umbrella-beach text-dourado mr-2"></i>Lançar Saldo de Férias</h3>
+                <button id="fecharModalFerias" class="text-white hover:text-dourado text-2xl">&times;</button>
+            </div>
+            <div class="p-6">
+                <input type="hidden" id="feriasServidorId" />
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-xs text-blue-800">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    <strong>Como funciona:</strong> Registre o período aquisitivo e a quantidade de dias disponíveis. As datas de usufruto são marcadas depois, quando o servidor solicitar.
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Período Aquisitivo * <span class="text-xs text-gray-400">(ex: 2025/2026)</span></label>
+                        <input type="text" id="inputPeriodoAquisitivo" class="campo-data" placeholder="Ex: 2025/2026" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Início do Período Aquisitivo *</label>
+                        <input type="date" id="inputInicioPeriodoAquisitivo" class="campo-data" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Dias Disponíveis (Saldo Total) *</label>
+                        <input type="number" id="inputDiasDisponiveis" class="campo-data" min="1" max="90" placeholder="Ex: 30" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Adiantamento Remuneração? *</label>
+                        <select id="inputAdtRemuneracao" class="campo-data">
+                            <option value="Não">Não</option>
+                            <option value="Sim">Sim</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Adiantamento Gratificação Natalina? *</label>
+                        <select id="inputAdtNatalina" class="campo-data">
+                            <option value="Não">Não</option>
+                            <option value="Sim">Sim</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="btnCancelarFerias" class="border border-gray-300 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button id="btnSalvarFerias" class="btn-vinho rounded-lg px-4 py-2 font-semibold"><i class="fas fa-save mr-1"></i> Salvar Saldo</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FOLGA (Lançamento de Dias Trabalhados) -->
+    <div id="modalFolga" class="modal modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="bg-vinho text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h3 class="text-lg font-bold"><i class="fas fa-clock text-dourado mr-2"></i>Registrar Dia Trabalhado</h3>
+                <button id="fecharModalFolga" class="text-white hover:text-dourado text-2xl">&times;</button>
+            </div>
+            <div class="p-6">
+                <input type="hidden" id="folgaServidorId" />
+                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4 text-xs text-yellow-800">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    <strong>Como funciona:</strong> Registre a data trabalhada e o tipo. A data pretendida para o usufruto será informada depois, quando o servidor solicitar.
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Data Trabalhada *</label>
+                        <input type="date" id="inputDataTrabalho" class="campo-data" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Tipo *</label>
+                        <select id="inputTipoFolga" class="campo-data">
+                            <option value="">Selecione...</option>
+                            <option value="ELEIÇÃO">ELEIÇÃO</option>
+                            <option value="SERVIÇO EXTRAORDINÁRIO">SERVIÇO EXTRAORDINÁRIO</option>
+                            <option value="PLANTÃO">PLANTÃO</option>
+                            <option value="EVENTO">EVENTO</option>
+                            <option value="CAPACITAÇÃO">CAPACITAÇÃO</option>
+                            <option value="OUTRO">OUTRO</option>
+                        </select>
+                    </div>
+                    <div id="tipoOutroContainer" class="hidden">
+                        <label class="block text-sm font-medium text-gray-700">Especificar Tipo *</label>
+                        <input type="text" id="inputTipoOutro" class="campo-data" placeholder="Descreva o tipo" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Documento de Referência</label>
+                        <input type="text" id="inputDocumento" class="campo-data" placeholder="Portaria/CI/Memo (opcional)" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Observações</label>
+                        <input type="text" id="inputObservacoes" class="campo-data" placeholder="Observações opcionais" />
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400 mt-3 flex items-center gap-1">
+                    <i class="fas fa-calendar-plus text-green-500"></i>
+                    A data pretendida para o usufruto será cadastrada quando o servidor solicitar.
+                </p>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="btnCancelarFolga" class="border border-gray-300 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button id="btnSalvarFolga" class="btn-vinho rounded-lg px-4 py-2 font-semibold"><i class="fas fa-save mr-1"></i> Registrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SERVIDOR (Novo / Editar) -->
+    <div id="modalPrincipal" class="modal modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div class="bg-vinho text-white rounded-t-xl px-6 py-4 flex justify-between items-center sticky top-0 z-10">
+                <h2 id="modalTitulo" class="text-xl font-bold"><i class="fas fa-user-edit text-dourado mr-2"></i>Novo Servidor</h2>
+                <button id="fecharModalPrincipal" class="text-white hover:text-dourado text-2xl">&times;</button>
+            </div>
+            <div class="p-6">
+                <input type="hidden" id="editId" />
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Matrícula *</label>
+                        <input type="text" id="inputMatricula" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-yellow-400" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Nome Completo *</label>
+                        <input type="text" id="inputNome" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-yellow-400" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Cargo/Função *</label>
+                        <input type="text" id="inputCargo" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-yellow-400" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Setor/Lotação *</label>
+                        <input type="text" id="inputSetor" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-yellow-400" placeholder="Ex: CGPES" />
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button id="btnCancelarServidor" class="border border-gray-300 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button id="btnSalvarServidor" class="btn-vinho rounded-lg px-6 py-2 font-semibold"><i class="fas fa-save mr-1"></i> Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script>
+    // ============================================================
+    //  BLOCO 1 — IDENTIDADE
+    // ============================================================
+    const APP_NAME = 'CGPES - Gestão de Afastamentos';
+    const APP_VERSION = '3.0';
+
+    // ============================================================
+    //  BLOCO 2 — VERIFICAÇÃO localStorage
+    // ============================================================
+    function localStorageDisponivel() {
+        try {
+            const teste = '__cgpes_teste__';
+            localStorage.setItem(teste, '1');
+            localStorage.removeItem(teste);
+            return true;
+        } catch (e) { return false; }
+    }
+    const STORAGE_OK = localStorageDisponivel();
+    if (!STORAGE_OK) document.getElementById('alertaStorage').classList.remove('hidden');
+
+    // ============================================================
+    //  BLOCO 3 — ESTRUTURA DE DADOS
+    // ============================================================
+    let dados = { servidores: [] };
+    function gerarId() { return String(Date.now()) + String(Math.floor(Math.random() * 100000)); }
+
+    // ============================================================
+    //  BLOCO 4 — PERSISTÊNCIA
+    // ============================================================
+    function carregarDados() {
+        if (!STORAGE_OK) return;
+        try {
+            const stored = localStorage.getItem('cgpes_dados_v3');
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                dados = parsed && Array.isArray(parsed.servidores) ? parsed : { servidores: [] };
+            }
+        } catch (e) { dados = { servidores: [] }; }
+    }
+
+    function salvarDados() {
+        if (STORAGE_OK) {
+            try { localStorage.setItem('cgpes_dados_v3', JSON.stringify(dados)); }
+            catch (e) { mostrarToast('Erro ao salvar: armazenamento cheio.', 'error'); }
+        }
+        renderizarIndicadores();
+        renderizarTabela();
+    }
+
+    // ============================================================
+    //  BLOCO 5 — UTILITÁRIOS
+    // ============================================================
+    function formatarData(str) {
+        if (!str) return '—';
+        const [y, m, d] = str.split('-');
+        return `${d}/${m}/${y}`;
+    }
+
+    function obterServidorPorId(id) {
+        return dados.servidores.find(s => String(s.id) === String(id));
+    }
+
+    function calcularSaldoFerias(servidor) {
+        let saldoTotal = 0;
+        (servidor.ferias || []).forEach(f => {
+            const diasUsados = (f.periodos || []).reduce((acc, p) => {
+                if (!p.inicio || !p.fim) return acc;
+                return acc + Math.round((new Date(p.fim + 'T00:00:00') - new Date(p.inicio + 'T00:00:00')) / 86400000);
+            }, 0);
+            saldoTotal += Math.max(0, (f.diasDisponiveis || 0) - diasUsados);
+        });
+        return saldoTotal;
+    }
+
+    function calcularSaldoFolgas(servidor) {
+        return (servidor.folgas || []).filter(f => !f.dataUsufruto).length;
+    }
+
+    // ============================================================
+    //  BLOCO 6 — EXPORTAÇÃO / IMPORTAÇÃO
+    // ============================================================
+    function exportarJSON() {
+        if (dados.servidores.length === 0) { mostrarToast('Nenhum dado para exportar.', 'warning'); return; }
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cgpes_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        mostrarToast('Backup JSON exportado!', 'success');
+    }
+
+    function exportarExcel() {
+        if (dados.servidores.length === 0) { mostrarToast('Nenhum dado para exportar.', 'warning'); return; }
+        const servidoresData = dados.servidores.map(s => ({
+            'Matrícula': s.matricula || '', 'Nome': s.nome || '',
+            'Cargo': s.cargo || '', 'Setor': s.setor || '',
+            'Saldo Férias (dias)': calcularSaldoFerias(s),
+            'Saldo Folgas': calcularSaldoFolgas(s)
+        }));
+        const feriasData = [];
+        dados.servidores.forEach(s => {
+            (s.ferias || []).forEach(f => {
+                const periodosStr = (f.periodos || []).map(p => `Saída: ${p.inicio} / Retorno: ${p.fim}`).join('; ');
+                const diasUsados = (f.periodos || []).reduce((acc, p) => {
+                    if (!p.inicio || !p.fim) return acc;
+                    return acc + Math.round((new Date(p.fim + 'T00:00:00') - new Date(p.inicio + 'T00:00:00')) / 86400000);
+                }, 0);
+                feriasData.push({
+                    'Matrícula': s.matricula, 'Nome': s.nome,
+                    'Período Aquisitivo': f.periodoAquisitivo || '',
+                    'Início Período Aquisitivo': f.inicioPeriodoAquisitivo || '',
+                    'Dias Disponíveis': f.diasDisponiveis || 0,
+                    'Dias Usufruídos': diasUsados,
+                    'Saldo': Math.max(0, (f.diasDisponiveis || 0) - diasUsados),
+                    'Períodos Marcados': periodosStr || 'Não marcado',
+                    'Adt. Remuneração': f.adtRemuneracao || 'Não',
+                    'Adt. Natalina': f.adtNatalina || 'Não'
+                });
+            });
+        });
+        const folgasData = [];
+        dados.servidores.forEach(s => {
+            (s.folgas || []).forEach(f => {
+                folgasData.push({
+                    'Matrícula': s.matricula, 'Nome': s.nome,
+                    'Data Trabalhada': f.dataTrabalho || '',
+                    'Tipo': f.tipo || '',
+                    'Documento': f.documento || '',
+                    'Data Pretendida (Usufruto)': f.dataUsufruto || 'A solicitar',
+                    'Status': f.dataUsufruto ? 'Agendado' : 'Pendente',
+                    'Observações': f.observacoes || ''
+                });
+            });
+        });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(servidoresData), 'Servidores');
+        if (feriasData.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(feriasData), 'Férias');
+        if (folgasData.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(folgasData), 'Folgas');
+        XLSX.writeFile(wb, `cgpes_dados_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        mostrarToast('Planilha Excel exportada!', 'success');
+    }
+
+    function importarBackup(file) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            try {
+                const imported = JSON.parse(e.target.result);
+                if (imported.servidores && Array.isArray(imported.servidores)) {
+                    dados = imported;
+                    salvarDados();
+                    mostrarToast(`Backup importado! ${imported.servidores.length} servidor(es).`, 'success');
+                } else {
+                    mostrarToast('Arquivo JSON inválido.', 'error');
+                }
+            } catch (err) { mostrarToast('Erro ao importar: ' + err.message, 'error'); }
+        };
+        reader.readAsText(file);
+    }
+
+    function zerarBanco() {
+        if (!confirm('Isso apagará TODOS os dados permanentemente. Continuar?')) return;
+        if (prompt('Digite "EXCLUIR" para confirmar:') === 'EXCLUIR') {
+            dados = { servidores: [] };
+            salvarDados();
+            mostrarToast('Banco zerado.', 'warning');
+        } else {
+            mostrarToast('Operação cancelada.', 'error');
+        }
+    }
+
+    // ============================================================
+    //  BLOCO 7 — STATUS DO SERVIDOR
+    // ============================================================
+    function getStatusServidor(servidor) {
+        const hoje = new Date(); hoje.setHours(0,0,0,0);
+        let emAfastamento = false, dataRetorno = null;
+
+        (servidor.ferias || []).forEach(f => {
+            (f.periodos || []).forEach(p => {
+                if (!p.inicio || !p.fim) return;
+                const dtI = new Date(p.inicio + 'T00:00:00');
+                const dtF = new Date(p.fim + 'T00:00:00');
+                if (hoje >= dtI && hoje < dtF) {
+                    emAfastamento = true;
+                    if (!dataRetorno || dtF < dataRetorno) dataRetorno = dtF;
+                }
+            });
+        });
+
+        (servidor.folgas || []).forEach(fol => {
+            if (!fol.dataUsufruto) return;
+            const dtF = new Date(fol.dataUsufruto + 'T00:00:00');
+            if (hoje.getTime() === dtF.getTime()) {
+                emAfastamento = true;
+                const dtR = new Date(dtF); dtR.setDate(dtR.getDate() + 1);
+                if (!dataRetorno || dtR < dataRetorno) dataRetorno = dtR;
+            }
+        });
+
+        if (emAfastamento && dataRetorno) {
+            const dias = Math.ceil((dataRetorno - hoje) / 86400000);
+            return { status: 'Em afastamento', classe: 'status-ausente', dias, label: 'dias p/ retorno' };
+        }
+
+        let proximoInicio = null;
+        (servidor.ferias || []).forEach(f => {
+            (f.periodos || []).forEach(p => {
+                if (!p.inicio) return;
+                const dt = new Date(p.inicio + 'T00:00:00');
+                if (dt > hoje && (!proximoInicio || dt < proximoInicio)) proximoInicio = dt;
+            });
+        });
+        (servidor.folgas || []).forEach(fol => {
+            if (!fol.dataUsufruto) return;
+            const dt = new Date(fol.dataUsufruto + 'T00:00:00');
+            if (dt > hoje && (!proximoInicio || dt < proximoInicio)) proximoInicio = dt;
+        });
+
+        if (proximoInicio) {
+            const dias = Math.ceil((proximoInicio - hoje) / 86400000);
+            return { status: 'Agendado', classe: 'status-ferias', dias, label: 'dias p/ início' };
+        }
+
+        return { status: 'Disponível', classe: 'status-disponivel', dias: null, label: '' };
+    }
+
+    // ============================================================
+    //  BLOCO 8 — INDICADORES
+    // ============================================================
+    function renderizarIndicadores() {
+        document.getElementById('totalServidores').textContent = dados.servidores.length;
+        let ausentes = 0, saldoFolgas = 0, saldoFeriasTotal = 0;
+        dados.servidores.forEach(s => {
+            if (getStatusServidor(s).status === 'Em afastamento') ausentes++;
+            saldoFolgas += calcularSaldoFolgas(s);
+            saldoFeriasTotal += calcularSaldoFerias(s);
+        });
+        document.getElementById('ausentesHoje').textContent = ausentes;
+        document.getElementById('saldoFolgas').textContent = saldoFolgas;
+        document.getElementById('saldoFerias').textContent = saldoFeriasTotal + 'd';
+    }
+
+    // ============================================================
+    //  BLOCO 9 — FILTROS E TABELA
+    // ============================================================
+    function filtrarServidores() {
+        const busca = document.getElementById('inputBusca').value.toLowerCase().trim();
+        const filtro = document.getElementById('selectFiltro').value;
+        const anoAtual = new Date().getFullYear();
+        return dados.servidores.filter(s => {
+            if (busca) {
+                const ok = (s.nome||'').toLowerCase().includes(busca)||
+                           (s.matricula||'').toLowerCase().includes(busca)||
+                           (s.setor||'').toLowerCase().includes(busca);
+                if (!ok) return false;
+            }
+            if (filtro === 'com_folgas') return calcularSaldoFolgas(s) > 0;
+            if (filtro === 'ferias_pendentes') return calcularSaldoFerias(s) > 0;
+            if (filtro === 'ferias_ano') return (s.ferias||[]).some(f => {
+                const pa = (f.periodoAquisitivo||'');
+                return pa.includes(String(anoAtual));
+            });
+            if (filtro === 'em_afastamento') return getStatusServidor(s).status === 'Em afastamento';
+            if (filtro === 'retorno_proximo') {
+                const st = getStatusServidor(s);
+                return st.status === 'Em afastamento' && st.dias !== null && st.dias <= 7;
+            }
+            return true;
+        });
+    }
+
+    function renderizarTabela() {
+        const filtrados = filtrarServidores();
+        const tbody = document.getElementById('tabelaServidores');
+        const vazio = document.getElementById('mensagemVazio');
+        document.getElementById('contagemRegistros').textContent =
+            `${filtrados.length} registro${filtrados.length !== 1 ? 's' : ''}`;
+        if (filtrados.length === 0) {
+            tbody.innerHTML = '';
+            vazio.classList.remove('hidden');
+            return;
+        }
+        vazio.classList.add('hidden');
+        tbody.innerHTML = filtrados.map(s => {
+            const st = getStatusServidor(s);
+            const saldoFer = calcularSaldoFerias(s);
+            const saldoFol = calcularSaldoFolgas(s);
+            const diasHtml = st.dias !== null
+                ? `<span class="dias-destaque">${st.dias}d</span><br><span class="text-xs text-gray-400">${st.label}</span>`
+                : '—';
+            return `
+            <tr class="border-b hover:bg-gray-50 transition">
+                <td class="py-2 px-3 font-mono text-xs">${s.matricula}</td>
+                <td class="py-2 px-3"><span class="nome-clicavel" data-id="${s.id}">${s.nome}</span></td>
+                <td class="py-2 px-3 hidden sm:table-cell text-gray-600">${s.cargo||'-'}</td>
+                <td class="py-2 px-3 hidden md:table-cell text-gray-600">${s.setor||'-'}</td>
+                <td class="py-2 px-3 text-center">
+                    <span class="status-badge ${st.classe}">${st.status}</span>
+                    <div class="text-xs">${diasHtml}</div>
+                </td>
+                <td class="py-2 px-3 text-center">
+                    ${saldoFer > 0
+                        ? `<span class="font-bold text-red-600">${saldoFer}d</span><br><span class="tag-pendente">pendente</span>`
+                        : '<span class="text-gray-400 text-xs">—</span>'}
+                </td>
+                <td class="py-2 px-3 text-center">
+                    ${saldoFol > 0
+                        ? `<span class="font-bold text-orange-600">${saldoFol}</span><br><span class="tag-pendente">a solicitar</span>`
+                        : '<span class="text-gray-400 text-xs">—</span>'}
+                </td>
+                <td class="py-2 px-3 text-center whitespace-nowrap">
+                    <button class="text-blue-600 hover:text-blue-800 mx-1 editar-servidor" data-id="${s.id}" title="Editar"><i class="fas fa-edit"></i></button>
+                    <button class="text-red-600 hover:text-red-800 mx-1 excluir-servidor" data-id="${s.id}" title="Excluir"><i class="fas fa-trash-alt"></i></button>
+                    <button class="text-green-600 hover:text-green-800 mx-1 add-ferias" data-id="${s.id}" title="Lançar férias"><i class="fas fa-umbrella-beach"></i></button>
+                    <button class="text-yellow-600 hover:text-yellow-800 mx-1 add-folga" data-id="${s.id}" title="Registrar folga"><i class="fas fa-clock"></i></button>
+                </td>
+            </tr>`;
+        }).join('');
+
+        tbody.querySelectorAll('.nome-clicavel').forEach(el =>
+            el.addEventListener('click', () => abrirModalDetalhe(el.dataset.id)));
+        tbody.querySelectorAll('.editar-servidor').forEach(el =>
+            el.addEventListener('click', () => abrirModalEditar(el.dataset.id)));
+        tbody.querySelectorAll('.excluir-servidor').forEach(el =>
+            el.addEventListener('click', () => excluirServidor(el.dataset.id)));
+        tbody.querySelectorAll('.add-ferias').forEach(el =>
+            el.addEventListener('click', () => abrirModalFerias(el.dataset.id)));
+        tbody.querySelectorAll('.add-folga').forEach(el =>
+            el.addEventListener('click', () => abrirModalFolga(el.dataset.id)));
+    }
+
+    // ============================================================
+    //  BLOCO 10 — TOASTS
+    // ============================================================
+    function mostrarToast(msg, tipo = 'success') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${tipo}`;
+        const icon = tipo === 'success' ? 'check-circle' : tipo === 'error' ? 'times-circle' : 'exclamation-triangle';
+        toast.innerHTML = `<i class="fas fa-${icon} mr-2"></i>${msg}`;
+        container.appendChild(toast);
+        setTimeout(() => { toast.classList.add('fade-out'); setTimeout(() => toast.remove(), 500); }, 3500);
+    }
+
+    // ============================================================
+    //  BLOCO 11 — MODAIS UTILITÁRIOS
+    // ============================================================
+    function abrirModal(el) { el.classList.add('modal-aberto'); }
+    function fecharModal(el) { el.classList.remove('modal-aberto'); }
+
+    // ============================================================
+    //  BLOCO 12 — MODAL DETALHES
+    // ============================================================
+    const modalDetalhe = document.getElementById('modalDetalhe');
+
+    function abrirModalDetalhe(id) {
+        const s = obterServidorPorId(id);
+        if (!s) return;
+        document.getElementById('detalheNome').innerHTML =
+            `<i class="fas fa-user text-dourado mr-2"></i>${s.nome} <span class="text-sm font-normal opacity-75">· ${s.matricula}</span>`;
+
+        // ── Seção Férias ──────────────────────────────────────────
+        let htmlFerias = `
+        <h4 class="font-bold text-vinho mb-3 flex items-center gap-2">
+            <i class="fas fa-umbrella-beach text-dourado"></i> Férias
+            <span class="ml-auto text-sm font-normal text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-3 py-0.5">
+                Saldo total: <strong>${calcularSaldoFerias(s)} dias</strong>
+            </span>
+        </h4>`;
+
+        if (calcularSaldoFerias(s) > 0) {
+            htmlFerias += `
+            <div class="alerta-saldo-ferias mb-3">
+                <i class="fas fa-exclamation-circle"></i>
+                Você tem <strong>${calcularSaldoFerias(s)} dias</strong> a marcar ou não autorizados no(s) período(s) aquisitivo(s).
+            </div>`;
+        }
+
+        if (!s.ferias || s.ferias.length === 0) {
+            htmlFerias += '<p class="text-gray-400 text-sm mb-4">Nenhum saldo de férias registrado.</p>';
+        } else {
+            htmlFerias += '<div class="space-y-3 mb-4">';
+            s.ferias.forEach(f => {
+                const diasUsados = (f.periodos || []).reduce((acc, p) => {
+                    if (!p.inicio || !p.fim) return acc;
+                    return acc + Math.round((new Date(p.fim + 'T00:00:00') - new Date(p.inicio + 'T00:00:00')) / 86400000);
+                }, 0);
+                const saldo = Math.max(0, (f.diasDisponiveis || 0) - diasUsados);
+
+                let htmlPeriodos = '';
+                if (f.periodos && f.periodos.length > 0) {
+                    htmlPeriodos = f.periodos.map((p, idx) => `
+                    <div class="flex items-center gap-2 mt-1">
+                        <span class="text-xs bg-blue-50 border border-blue-200 rounded px-2 py-0.5">
+                            Saída: ${formatarData(p.inicio)} · Retorno: ${formatarData(p.fim)}
+                            · ${Math.round((new Date(p.fim+'T00:00:00')-new Date(p.inicio+'T00:00:00'))/86400000)} dias
+                        </span>
+                        <button class="text-red-400 hover:text-red-600 text-xs remover-periodo-ferias"
+                            data-servidor="${s.id}" data-ferias="${f.id}" data-periodo="${idx}" title="Remover período">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>`).join('');
+                } else {
+                    htmlPeriodos = '<span class="text-xs text-gray-400">Nenhum período marcado ainda.</span>';
+                }
+
+                htmlFerias += `
+                <div class="bg-gray-50 border rounded-lg p-3">
+                    <div class="flex justify-between items-start gap-2 mb-2">
+                        <div>
+                            <span class="font-semibold text-sm">Período Aquisitivo: ${f.periodoAquisitivo || '—'}</span>
+                            <span class="ml-2 text-xs text-gray-500">Início: ${formatarData(f.inicioPeriodoAquisitivo)}</span>
+                        </div>
+                        <button class="text-red-500 hover:text-red-700 text-xs remover-ferias-detalhe"
+                            data-servidor="${s.id}" data-ferias="${f.id}" title="Excluir registro">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                    <div class="flex gap-4 text-xs mb-2">
+                        <span><strong>Disponíveis:</strong> ${f.diasDisponiveis||0}d</span>
+                        <span><strong>Usufruídos:</strong> ${diasUsados}d</span>
+                        <span class="font-bold ${saldo > 0 ? 'text-red-600' : 'text-green-600'}">Saldo: ${saldo}d</span>
+                        <span class="text-gray-400">Adt.Rem: ${f.adtRemuneracao||'Não'} · Adt.Nat: ${f.adtNatalina||'Não'}</span>
+                    </div>
+                    <div class="mb-2">${htmlPeriodos}</div>
+                    ${saldo > 0 ? `
+                    <button class="btn-solicitar-ferias solicitar-ferias-btn"
+                        data-servidor="${s.id}" data-ferias="${f.id}" data-saldo="${saldo}">
+                        <i class="fas fa-calendar-plus mr-1"></i> Marcar período de usufruto (${saldo}d disponíveis)
+                    </button>` : ''}
+                </div>`;
+            });
+            htmlFerias += '</div>';
+        }
+
+        // ── Seção Folgas ──────────────────────────────────────────
+        const saldoFolgas = calcularSaldoFolgas(s);
+        let htmlFolgas = `
+        <h4 class="font-bold text-vinho mb-3 flex items-center gap-2">
+            <i class="fas fa-clock text-dourado"></i> Folgas (Dias Trabalhados)
+            <span class="ml-auto text-sm font-normal text-orange-700 bg-orange-50 border border-orange-200 rounded-full px-3 py-0.5">
+                Saldo: <strong>${saldoFolgas} a solicitar</strong>
+            </span>
+        </h4>`;
+
+        if (saldoFolgas > 0) {
+            htmlFolgas += `
+            <div class="alerta-saldo mb-3">
+                <i class="fas fa-exclamation-triangle"></i>
+                <strong>${saldoFolgas} dia(s) trabalhado(s)</strong> aguardando solicitação de usufruto.
+            </div>`;
+        }
+
+        if (!s.folgas || s.folgas.length === 0) {
+            htmlFolgas += '<p class="text-gray-400 text-sm">Nenhuma folga registrada.</p>';
+        } else {
+            htmlFolgas += '<div class="space-y-2">';
+            s.folgas.forEach(f => {
+                const statusUsufruto = f.dataUsufruto
+                    ? `<span class="tag-agendado"><i class="fas fa-check mr-1"></i>Agendado: ${formatarData(f.dataUsufruto)}</span>`
+                    : `<span class="tag-pendente"><i class="fas fa-hourglass-half mr-1"></i>Aguardando solicitação</span>`;
+
+                htmlFolgas += `
+                <div class="bg-gray-50 border rounded-lg p-3 flex justify-between items-start gap-2">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-semibold text-sm">Trab.: ${formatarData(f.dataTrabalho)}</span>
+                            <span class="text-xs bg-gray-200 rounded px-2 py-0.5">${f.tipo||'—'}</span>
+                            ${f.documento ? `<span class="text-xs text-gray-400">${f.documento}</span>` : ''}
+                        </div>
+                        <div class="mt-1 flex items-center gap-3 flex-wrap">
+                            <span class="text-xs text-gray-500">Data pretendida:</span>
+                            ${statusUsufruto}
+                        </div>
+                        ${f.observacoes ? `<div class="mt-1 text-xs text-gray-400"><i class="fas fa-comment mr-1"></i>${f.observacoes}</div>` : ''}
+                        ${!f.dataUsufruto ? `
+                        <button class="btn-solicitar solicitar-folga-btn mt-2"
+                            data-servidor="${s.id}" data-folga="${f.id}">
+                            <i class="fas fa-calendar-plus mr-1"></i> Solicitar data de usufruto
+                        </button>` : `
+                        <button class="text-xs text-gray-400 hover:text-red-600 mt-1 cancelar-usufruto-btn"
+                            data-servidor="${s.id}" data-folga="${f.id}">
+                            <i class="fas fa-undo mr-1"></i> Cancelar usufruto
+                        </button>`}
+                    </div>
+                    <button class="text-red-500 hover:text-red-700 text-xs remover-folga-detalhe"
+                        data-servidor="${s.id}" data-folga="${f.id}">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>`;
+            });
+            htmlFolgas += '</div>';
+        }
+
+        document.getElementById('detalheConteudo').innerHTML =
+            htmlFerias + '<hr class="my-5 border-gray-200">' + htmlFolgas;
+
+        // Eventos dos botões no modal de detalhe
+        document.querySelectorAll('.remover-ferias-detalhe').forEach(btn =>
+            btn.addEventListener('click', () => removerFerias(btn.dataset.servidor, btn.dataset.ferias)));
+        document.querySelectorAll('.remover-periodo-ferias').forEach(btn =>
+            btn.addEventListener('click', () => removerPeriodoFerias(btn.dataset.servidor, btn.dataset.ferias, parseInt(btn.dataset.periodo))));
+        document.querySelectorAll('.remover-folga-detalhe').forEach(btn =>
+            btn.addEventListener('click', () => removerFolga(btn.dataset.servidor, btn.dataset.folga)));
+        document.querySelectorAll('.solicitar-ferias-btn').forEach(btn =>
+            btn.addEventListener('click', () => abrirModalSolicitarFerias(btn.dataset.servidor, btn.dataset.ferias, parseInt(btn.dataset.saldo))));
+        document.querySelectorAll('.solicitar-folga-btn').forEach(btn =>
+            btn.addEventListener('click', () => abrirModalSolicitarFolga(btn.dataset.servidor, btn.dataset.folga)));
+        document.querySelectorAll('.cancelar-usufruto-btn').forEach(btn =>
+            btn.addEventListener('click', () => cancelarUsufrutoFolga(btn.dataset.servidor, btn.dataset.folga)));
+
+        abrirModal(modalDetalhe);
+    }
+
+    document.getElementById('fecharModalDetalhe').addEventListener('click', () => fecharModal(modalDetalhe));
+    modalDetalhe.addEventListener('click', e => { if (e.target === modalDetalhe) fecharModal(modalDetalhe); });
+
+    // ============================================================
+    //  BLOCO 13 — CRUD FÉRIAS
+    // ============================================================
+    function removerFerias(servidorId, feriasId) {
+        if (!confirm('Excluir este registro de férias?')) return;
+        const s = obterServidorPorId(servidorId);
+        if (!s) return;
+        s.ferias = (s.ferias||[]).filter(f => String(f.id) !== String(feriasId));
+        salvarDados();
+        mostrarToast('Registro de férias removido.', 'success');
+        abrirModalDetalhe(servidorId);
+    }
+
+    function removerPeriodoFerias(servidorId, feriasId, periodoIdx) {
+        if (!confirm('Remover este período marcado?')) return;
+        const s = obterServidorPorId(servidorId);
+        if (!s) return;
+        const f = (s.ferias||[]).find(f => String(f.id) === String(feriasId));
+        if (!f) return;
+        f.periodos.splice(periodoIdx, 1);
+        salvarDados();
+        mostrarToast('Período removido.', 'success');
+        abrirModalDetalhe(servidorId);
+    }
+
+    // ============================================================
+    //  BLOCO 14 — CRUD FOLGAS
+    // ============================================================
+    function removerFolga(servidorId, folgaId) {
+        if (!confirm('Excluir este registro de folga?')) return;
+        const s = obterServidorPorId(servidorId);
+        if (!s) return;
+        s.folgas = (s.folgas||[]).filter(f => String(f.id) !== String(folgaId));
+        salvarDados();
+        mostrarToast('Folga removida.', 'success');
+        abrirModalDetalhe(servidorId);
+    }
+
+    function cancelarUsufrutoFolga(servidorId, folgaId) {
+        if (!confirm('Cancelar o usufruto agendado? A folga voltará para o saldo.')) return;
+        const s = obterServidorPorId(servidorId);
+        if (!s) return;
+        const f = (s.folgas||[]).find(f => String(f.id) === String(folgaId));
+        if (!f) return;
+        delete f.dataUsufruto;
+        salvarDados();
+        mostrarToast('Usufruto cancelado. Folga voltou ao saldo.', 'warning');
+        abrirModalDetalhe(servidorId);
+    }
+
+    // ============================================================
+    //  BLOCO 15 — MODAL SOLICITAR USUFRUTO DE FÉRIAS
+    // ============================================================
+    const modalSolicitarFerias = document.getElementById('modalSolicitarFerias');
+    const inputSolFeriasInicio = document.getElementById('inputSolicitarFeriasInicio');
+    const inputSolFeriasFim = document.getElementById('inputSolicitarFeriasFim');
+    const inputSolDias = document.getElementById('inputSolicitarDias');
+
+    function calcularDiasSolicitar() {
+        const inicio = inputSolFeriasInicio.value;
+        const fim = inputSolFeriasFim.value;
+        if (inicio && fim && fim > inicio) {
+            inputSolDias.value = Math.round((new Date(fim+'T00:00:00') - new Date(inicio+'T00:00:00')) / 86400000);
+        } else {
+            inputSolDias.value = '';
+        }
+        const saldo = parseInt(document.getElementById('solicitarFeriasRegistroId').dataset.saldo || 0);
+        const dias = parseInt(inputSolDias.value) || 0;
+        const alerta = document.getElementById('alertaSolicitarFerias');
+        if (dias > saldo) {
+            alerta.className = 'alerta-saldo-ferias';
+            alerta.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> Você está solicitando ${dias} dias mas o saldo é de ${saldo} dias.`;
+            alerta.classList.remove('hidden');
+        } else if (dias > 0) {
+            alerta.className = 'bg-green-50 border border-green-300 rounded-lg p-2 text-xs text-green-800';
+            alerta.innerHTML = `<i class="fas fa-check mr-1"></i> ${dias} dias dentro do saldo disponível (${saldo}d).`;
+            alerta.classList.remove('hidden');
+        } else {
+            alerta.classList.add('hidden');
+        }
+    }
+
+    inputSolFeriasInicio.addEventListener('change', calcularDiasSolicitar);
+    inputSolFeriasFim.addEventListener('change', calcularDiasSolicitar);
+
+    function abrirModalSolicitarFerias(servidorId, feriasId, saldo) {
+        document.getElementById('solicitarFeriasServidorId').value = servidorId;
+        const regIdEl = document.getElementById('solicitarFeriasRegistroId');
+        regIdEl.value = feriasId;
+        regIdEl.dataset.saldo = saldo;
+        inputSolFeriasInicio.value = '';
+        inputSolFeriasFim.value = '';
+        inputSolDias.value = '';
+        document.getElementById('alertaSolicitarFerias').classList.add('hidden');
+
+        const s = obterServidorPorId(servidorId);
+        const f = s && (s.ferias||[]).find(f => String(f.id) === String(feriasId));
+        document.getElementById('solicitarFeriasInfo').innerHTML =
+            `<i class="fas fa-info-circle mr-1"></i> <strong>${s ? s.nome : ''}</strong> · Período Aquisitivo: <strong>${f ? f.periodoAquisitivo : '—'}</strong> · Saldo disponível: <strong>${saldo} dias</strong>`;
+
+        abrirModal(modalSolicitarFerias);
+    }
+
+    document.getElementById('fecharModalSolicitarFerias').addEventListener('click', () => fecharModal(modalSolicitarFerias));
+    document.getElementById('btnCancelarSolicitarFerias').addEventListener('click', () => fecharModal(modalSolicitarFerias));
+
+    document.getElementById('btnConfirmarSolicitarFerias').addEventListener('click', function () {
+        const servidorId = document.getElementById('solicitarFeriasServidorId').value;
+        const feriasId = document.getElementById('solicitarFeriasRegistroId').value;
+        const saldo = parseInt(document.getElementById('solicitarFeriasRegistroId').dataset.saldo || 0);
+        const inicio = inputSolFeriasInicio.value;
+        const fim = inputSolFeriasFim.value;
+        const dias = parseInt(inputSolDias.value) || 0;
+
+        if (!inicio || !fim) { mostrarToast('Preencha as datas.', 'error'); return; }
+        if (fim <= inicio) { mostrarToast('Data de retorno deve ser posterior à de saída.', 'error'); return; }
+        if (dias <= 0) { mostrarToast('Período inválido.', 'error'); return; }
+        if (dias > saldo) { mostrarToast(`Saldo insuficiente. Disponível: ${saldo} dias.`, 'error'); return; }
+
+        const s = obterServidorPorId(servidorId);
+        const f = s && (s.ferias||[]).find(f => String(f.id) === String(feriasId));
+        if (!f) { mostrarToast('Registro não encontrado.', 'error'); return; }
+
+        if (!f.periodos) f.periodos = [];
+        if (f.periodos.length >= 3) { mostrarToast('Máximo de 3 períodos por registro.', 'error'); return; }
+        f.periodos.push({ inicio, fim });
+        salvarDados();
+        mostrarToast('Período de férias marcado com sucesso!', 'success');
+        fecharModal(modalSolicitarFerias);
+        abrirModalDetalhe(servidorId);
+    });
+
+    // ============================================================
+    //  BLOCO 16 — MODAL SOLICITAR USUFRUTO DE FOLGA
+    // ============================================================
+    const modalSolicitarFolga = document.getElementById('modalSolicitarFolga');
+
+    function abrirModalSolicitarFolga(servidorId, folgaId) {
+        document.getElementById('solicitarFolgaServidorId').value = servidorId;
+        document.getElementById('solicitarFolgaRegistroId').value = folgaId;
+        document.getElementById('inputSolicitarFolgaData').value = '';
+        document.getElementById('inputSolicitarFolgaObs').value = '';
+
+        const s = obterServidorPorId(servidorId);
+        const f = s && (s.folgas||[]).find(f => String(f.id) === String(folgaId));
+        document.getElementById('solicitarFolgaInfo').innerHTML =
+            `<i class="fas fa-info-circle mr-1"></i> <strong>${s ? s.nome : ''}</strong> · Data Trabalhada: <strong>${f ? formatarData(f.dataTrabalho) : '—'}</strong> · Tipo: <strong>${f ? (f.tipo||'—') : '—'}</strong>`;
+
+        abrirModal(modalSolicitarFolga);
+    }
+
+    document.getElementById('fecharModalSolicitarFolga').addEventListener('click', () => fecharModal(modalSolicitarFolga));
+    document.getElementById('btnCancelarSolicitarFolga').addEventListener('click', () => fecharModal(modalSolicitarFolga));
+
+    document.getElementById('btnConfirmarSolicitarFolga').addEventListener('click', function () {
+        const servidorId = document.getElementById('solicitarFolgaServidorId').value;
+        const folgaId = document.getElementById('solicitarFolgaRegistroId').value;
+        const data = document.getElementById('inputSolicitarFolgaData').value;
+        const obs = document.getElementById('inputSolicitarFolgaObs').value.trim();
+
+        if (!data) { mostrarToast('Informe a data pretendida.', 'error'); return; }
+
+        const s = obterServidorPorId(servidorId);
+        const f = s && (s.folgas||[]).find(f => String(f.id) === String(folgaId));
+        if (!f) { mostrarToast('Registro não encontrado.', 'error'); return; }
+
+        f.dataUsufruto = data;
+        if (obs) f.obsUsufruto = obs;
+        salvarDados();
+        mostrarToast('Data de usufruto registrada!', 'success');
+        fecharModal(modalSolicitarFolga);
+        abrirModalDetalhe(servidorId);
+    });
+
+    // ============================================================
+    //  BLOCO 17 — MODAL FÉRIAS (Lançamento de saldo)
+    // ============================================================
+    const modalFerias = document.getElementById('modalFerias');
+
+    function abrirModalFerias(servidorId) {
+        document.getElementById('feriasServidorId').value = servidorId;
+        document.getElementById('inputPeriodoAquisitivo').value = '';
+        document.getElementById('inputInicioPeriodoAquisitivo').value = '';
+        document.getElementById('inputDiasDisponiveis').value = '30';
+        document.getElementById('inputAdtRemuneracao').value = 'Não';
+        document.getElementById('inputAdtNatalina').value = 'Não';
+        abrirModal(modalFerias);
+    }
+
+    document.getElementById('fecharModalFerias').addEventListener('click', () => fecharModal(modalFerias));
+    document.getElementById('btnCancelarFerias').addEventListener('click', () => fecharModal(modalFerias));
+    modalFerias.addEventListener('click', e => { if (e.target === modalFerias) fecharModal(modalFerias); });
+
+    document.getElementById('btnSalvarFerias').addEventListener('click', function () {
+        const servidorId = document.getElementById('feriasServidorId').value;
+        const periodoAquisitivo = document.getElementById('inputPeriodoAquisitivo').value.trim();
+        const inicioPeriodoAquisitivo = document.getElementById('inputInicioPeriodoAquisitivo').value;
+        const diasDisponiveis = parseInt(document.getElementById('inputDiasDisponiveis').value) || 0;
+        const adtRemuneracao = document.getElementById('inputAdtRemuneracao').value;
+        const adtNatalina = document.getElementById('inputAdtNatalina').value;
+
+        if (!periodoAquisitivo) { mostrarToast('Informe o período aquisitivo.', 'error'); return; }
+        if (!inicioPeriodoAquisitivo) { mostrarToast('Informe o início do período aquisitivo.', 'error'); return; }
+        if (diasDisponiveis < 1) { mostrarToast('Informe os dias disponíveis.', 'error'); return; }
+
+        const s = obterServidorPorId(servidorId);
+        if (!s) { mostrarToast('Servidor não encontrado.', 'error'); return; }
+        if (!s.ferias) s.ferias = [];
+
+        s.ferias.push({
+            id: gerarId(),
+            periodoAquisitivo,
+            inicioPeriodoAquisitivo,
+            diasDisponiveis,
+            adtRemuneracao,
+            adtNatalina,
+            periodos: []   // datas de usufruto ficam vazias até a solicitação
+        });
+        salvarDados();
+        mostrarToast('Saldo de férias registrado! Datas serão marcadas na solicitação.', 'success');
+        fecharModal(modalFerias);
+    });
+
+    // ============================================================
+    //  BLOCO 18 — MODAL FOLGA (Lançamento de dia trabalhado)
+    // ============================================================
+    const modalFolga = document.getElementById('modalFolga');
+
+    document.getElementById('inputTipoFolga').addEventListener('change', function () {
+        document.getElementById('tipoOutroContainer').classList.toggle('hidden', this.value !== 'OUTRO');
+    });
+
+    function abrirModalFolga(servidorId) {
+        document.getElementById('folgaServidorId').value = servidorId;
+        document.getElementById('inputDataTrabalho').value = '';
+        document.getElementById('inputTipoFolga').value = '';
+        document.getElementById('inputTipoOutro').value = '';
+        document.getElementById('inputDocumento').value = '';
+        document.getElementById('inputObservacoes').value = '';
+        document.getElementById('tipoOutroContainer').classList.add('hidden');
+        abrirModal(modalFolga);
+    }
+
+    document.getElementById('fecharModalFolga').addEventListener('click', () => fecharModal(modalFolga));
+    document.getElementById('btnCancelarFolga').addEventListener('click', () => fecharModal(modalFolga));
+    modalFolga.addEventListener('click', e => { if (e.target === modalFolga) fecharModal(modalFolga); });
+
+    document.getElementById('btnSalvarFolga').addEventListener('click', function () {
+        const servidorId = document.getElementById('folgaServidorId').value;
+        const dataTrabalho = document.getElementById('inputDataTrabalho').value;
+        let tipo = document.getElementById('inputTipoFolga').value;
+        const tipoOutro = document.getElementById('inputTipoOutro').value.trim();
+        const documento = document.getElementById('inputDocumento').value.trim();
+        const observacoes = document.getElementById('inputObservacoes').value.trim();
+
+        if (!dataTrabalho) { mostrarToast('Informe a data trabalhada.', 'error'); return; }
+        if (!tipo) { mostrarToast('Selecione o tipo.', 'error'); return; }
+        if (tipo === 'OUTRO' && !tipoOutro) { mostrarToast('Especifique o tipo.', 'error'); return; }
+        if (tipo === 'OUTRO') tipo = tipoOutro;
+
+        const s = obterServidorPorId(servidorId);
+        if (!s) { mostrarToast('Servidor não encontrado.', 'error'); return; }
+        if (!s.folgas) s.folgas = [];
+
+        s.folgas.push({
+            id: gerarId(),
+            dataTrabalho,
+            tipo,
+            documento,
+            observacoes,
+            dataUsufruto: null   // fica em aberto até a solicitação
+        });
+        salvarDados();
+        mostrarToast('Dia trabalhado registrado! Usufruto será solicitado depois.', 'success');
+        fecharModal(modalFolga);
+    });
+
+    // ============================================================
+    //  BLOCO 19 — MODAL SERVIDOR (Novo / Editar)
+    // ============================================================
+    const modalPrincipal = document.getElementById('modalPrincipal');
+
+    function abrirModalNovo() {
+        ['editId','inputMatricula','inputNome','inputCargo','inputSetor'].forEach(id =>
+            document.getElementById(id).value = '');
+        document.getElementById('modalTitulo').innerHTML =
+            '<i class="fas fa-user-plus text-dourado mr-2"></i>Novo Servidor';
+        abrirModal(modalPrincipal);
+    }
+
+    function abrirModalEditar(id) {
+        const s = obterServidorPorId(id);
+        if (!s) { mostrarToast('Servidor não encontrado.', 'error'); return; }
+        document.getElementById('editId').value = s.id;
+        document.getElementById('inputMatricula').value = s.matricula||'';
+        document.getElementById('inputNome').value = s.nome||'';
+        document.getElementById('inputCargo').value = s.cargo||'';
+        document.getElementById('inputSetor').value = s.setor||'';
+        document.getElementById('modalTitulo').innerHTML =
+            '<i class="fas fa-user-edit text-dourado mr-2"></i>Editar Servidor';
+        abrirModal(modalPrincipal);
+    }
+
+    function excluirServidor(id) {
+        const s = obterServidorPorId(id);
+        if (!s) return;
+        if (!confirm(`Excluir "${s.nome}" e todos os lançamentos? Ação irreversível.`)) return;
+        dados.servidores = dados.servidores.filter(sv => String(sv.id) !== String(id));
+        salvarDados();
+        mostrarToast('Servidor excluído.', 'success');
+    }
+
+    document.getElementById('btnNovoServidor').addEventListener('click', abrirModalNovo);
+    document.getElementById('fecharModalPrincipal').addEventListener('click', () => fecharModal(modalPrincipal));
+    document.getElementById('btnCancelarServidor').addEventListener('click', () => fecharModal(modalPrincipal));
+    modalPrincipal.addEventListener('click', e => { if (e.target === modalPrincipal) fecharModal(modalPrincipal); });
+
+    document.getElementById('btnSalvarServidor').addEventListener('click', function () {
+        const id = document.getElementById('editId').value.trim();
+        const matricula = document.getElementById('inputMatricula').value.trim();
+        const nome = document.getElementById('inputNome').value.trim();
+        const cargo = document.getElementById('inputCargo').value.trim();
+        const setor = document.getElementById('inputSetor').value.trim();
+        if (!matricula||!nome||!cargo||!setor) { mostrarToast('Preencha todos os campos.', 'error'); return; }
+        if (id) {
+            const s = obterServidorPorId(id);
+            if (!s) { mostrarToast('Servidor não encontrado.', 'error'); return; }
+            Object.assign(s, { matricula, nome, cargo, setor });
+            mostrarToast('Servidor atualizado!', 'success');
+        } else {
+            dados.servidores.push({ id: gerarId(), matricula, nome, cargo, setor, ferias: [], folgas: [] });
+            mostrarToast('Servidor cadastrado!', 'success');
+        }
+        salvarDados();
+        fecharModal(modalPrincipal);
+    });
+
+    // ============================================================
+    //  BLOCO 20 — RELATÓRIO PDF
+    // ============================================================
+    function gerarRelatorioPDF() {
+        if (dados.servidores.length === 0) { mostrarToast('Nenhum servidor para relatório.', 'warning'); return; }
+        const agora = new Date();
+        const dataHora = agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'});
+
+        let totAusentes=0, totAgendados=0, totDisp=0, totSaldoFerias=0, totSaldoFolgas=0;
+        dados.servidores.forEach(s => {
+            const st = getStatusServidor(s);
+            if (st.status === 'Em afastamento') totAusentes++;
+            else if (st.status === 'Agendado') totAgendados++;
+            else totDisp++;
+            totSaldoFerias += calcularSaldoFerias(s);
+            totSaldoFolgas += calcularSaldoFolgas(s);
+        });
+
+        const linhas = dados.servidores.map(s => {
+            const st = getStatusServidor(s);
+            const corS = st.status==='Em afastamento'?'#991b1b':st.status==='Agendado'?'#1e40af':'#065f46';
+            const bgS = st.status==='Em afastamento'?'#fee2e2':st.status==='Agendado'?'#dbeafe':'#d1fae5';
+            const sF = calcularSaldoFerias(s);
+            const sFol = calcularSaldoFolgas(s);
+            return `<tr>
+                <td style="padding:6px 8px;font-family:monospace;font-size:11px;border-bottom:1px solid #e5e7eb;">${s.matricula}</td>
+                <td style="padding:6px 8px;font-weight:600;font-size:12px;border-bottom:1px solid #e5e7eb;">${s.nome}</td>
+                <td style="padding:6px 8px;font-size:11px;color:#6b7280;border-bottom:1px solid #e5e7eb;">${s.setor||'—'}</td>
+                <td style="padding:6px 8px;text-align:center;border-bottom:1px solid #e5e7eb;">
+                    <span style="background:${bgS};color:${corS};padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;">${st.status}</span>
+                </td>
+                <td style="padding:6px 8px;text-align:center;font-weight:700;color:${sF>0?'#dc2626':'#374151'};border-bottom:1px solid #e5e7eb;">${sF>0?sF+'d pendente':'—'}</td>
+                <td style="padding:6px 8px;text-align:center;font-weight:700;color:${sFol>0?'#d97706':'#374151'};border-bottom:1px solid #e5e7eb;">${sFol>0?sFol+' a solicitar':'—'}</td>
+            </tr>`;
+        }).join('');
+
+        const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/>
+        <title>Relatório CGPES</title>
+        <style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Segoe UI',sans-serif;background:#f8f6f0;}
+        .p{max-width:900px;margin:0 auto;padding:24px;}
+        @media print{body{background:white}.p{padding:12px}.no-print{display:none!important}}</style>
+        </head><body><div class="p">
+        <div class="no-print" style="text-align:right;margin-bottom:16px;">
+            <button onclick="window.print()" style="background:#4A0E17;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">🖨️ Imprimir / Salvar PDF</button>
+        </div>
+        <div style="background:#4A0E17;color:white;border-radius:10px 10px 0 0;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;">
+            <div><div style="font-size:20px;font-weight:800;">CGPES — Gestão de Afastamentos</div>
+            <div style="font-size:12px;opacity:0.8;margin-top:4px;">Relatório Geral · Gerado em ${dataHora}</div></div>
+            <div style="font-size:11px;opacity:0.75;text-align:right;"><div>${dados.servidores.length} servidores</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;background:white;border:1px solid #e5e7eb;border-top:none;padding:16px;">
+            ${[
+                {icon:'👥',label:'Total',valor:dados.servidores.length,cor:'#4A0E17'},
+                {icon:'🔴',label:'Em afastamento',valor:totAusentes,cor:totAusentes>0?'#dc2626':'#374151'},
+                {icon:'📅',label:'Agendados',valor:totAgendados,cor:'#2563eb'},
+                {icon:'✅',label:'Disponíveis',valor:totDisp,cor:'#059669'},
+                {icon:'⏳',label:'Saldo Férias (dias)',valor:totSaldoFerias+'d',cor:totSaldoFerias>0?'#dc2626':'#374151'},
+                {icon:'🕐',label:'Folgas a solicitar',valor:totSaldoFolgas,cor:totSaldoFolgas>0?'#d97706':'#374151'},
+            ].map(m=>`<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;">
+                <div style="font-size:18px;">${m.icon}</div>
+                <div style="font-size:10px;color:#6b7280;">${m.label}</div>
+                <div style="font-size:22px;font-weight:800;color:${m.cor};">${m.valor}</div>
+            </div>`).join('')}
+        </div>
+        <div style="height:20px;"></div>
+        <div style="background:white;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;">
+            <div style="background:#581c24;color:white;padding:10px 16px;font-weight:700;font-size:13px;">📋 Quadro Geral</div>
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                <thead><tr style="background:#f3f4f6;">
+                    <th style="padding:8px;font-size:11px;text-align:left;">Matrícula</th>
+                    <th style="padding:8px;font-size:11px;text-align:left;">Nome</th>
+                    <th style="padding:8px;font-size:11px;text-align:left;">Setor</th>
+                    <th style="padding:8px;font-size:11px;text-align:center;">Situação</th>
+                    <th style="padding:8px;font-size:11px;text-align:center;">Saldo Férias</th>
+                    <th style="padding:8px;font-size:11px;text-align:center;">Saldo Folgas</th>
+                </tr></thead>
+                <tbody>${linhas}</tbody>
+            </table>
+        </div>
+        <div style="text-align:center;font-size:10px;color:#9ca3af;margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;">
+            CGPES · Sistema de Gestão de Férias e Folgas · ${dataHora} · Uso interno
+        </div>
+        </div></body></html>`;
+
+        const janela = window.open('', '_blank');
+        if (!janela) { mostrarToast('Pop-up bloqueado!', 'error'); return; }
+        janela.document.write(html);
+        janela.document.close();
+    }
+
+    // ============================================================
+    //  BLOCO 21 — EVENTOS GLOBAIS
+    // ============================================================
+    document.getElementById('inputBusca').addEventListener('input', renderizarTabela);
+    document.getElementById('selectFiltro').addEventListener('change', renderizarTabela);
+    document.getElementById('btnExportar').addEventListener('click', exportarExcel);
+    document.getElementById('btnExportarJSON').addEventListener('click', exportarJSON);
+    document.getElementById('btnImportar').addEventListener('click', () => document.getElementById('fileInputImport').click());
+    document.getElementById('fileInputImport').addEventListener('change', function () {
+        if (this.files && this.files[0]) importarBackup(this.files[0]);
+        this.value = '';
+    });
+    document.getElementById('btnRelatorio').addEventListener('click', gerarRelatorioPDF);
+    document.getElementById('btnZerar').addEventListener('click', zerarBanco);
+
+    // ============================================================
+    //  INICIALIZAÇÃO
+    // ============================================================
+    function init() {
+        carregarDados();
+        renderizarIndicadores();
+        renderizarTabela();
+        console.log(`${APP_NAME} v${APP_VERSION} · Storage: ${STORAGE_OK ? 'OK' : 'INDISPONÍVEL'}`);
+    }
+
+    document.readyState === 'loading'
+        ? document.addEventListener('DOMContentLoaded', init)
+        : init();
+    </script>
+</body>
+</html>
